@@ -75,6 +75,25 @@ class CycleIn(BaseModel):
         return self
 
 
+class CyclePatch(BaseModel):
+    """校准券更正：所有字段均可选，只提交需要抄改的内容。"""
+
+    run_code: Code | None = None
+    observed_day: date | None = None
+    ambient_c: AmbientTemperature | None = None
+    residual_c: ObservedTemperature | None = None
+    target_c: TargetTemperature | None = None
+    load_trays: Trays | None = None
+    waiting_min: int | None = Field(default=None, ge=0, le=180)
+    preheat_min: int | None = Field(default=None, ge=1, le=90)
+
+    @model_validator(mode="after")
+    def validate_temperatures(self):
+        if self.residual_c is not None and self.ambient_c is not None and self.residual_c < self.ambient_c:
+            raise ValueError("Residual temperature is below the ambient temperature")
+        return self
+
+
 class HandoffIn(BaseModel):
     source_bake: int = Field(gt=0)
     destination_bake: int = Field(gt=0)

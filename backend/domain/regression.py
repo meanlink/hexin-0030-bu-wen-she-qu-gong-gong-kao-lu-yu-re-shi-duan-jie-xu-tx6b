@@ -1,6 +1,4 @@
 from functools import partial
-from hashlib import sha256
-import json
 from math import ceil
 
 import numpy as np
@@ -11,6 +9,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from domain.features import FEATURES, matrix
+from domain.samples import fingerprint
 
 
 class HistoryGap(ValueError):
@@ -42,6 +41,6 @@ def calculate(samples, scenario):
             FEATURES, final.named_steps["selectkbest"].get_support(), strict=True,
         ) if included
     ]
-    digest = sha256(json.dumps(samples, sort_keys=True, default=str).encode()).hexdigest()
+    digest = fingerprint(samples)
     duration = ceil(float(np.clip(final.predict(matrix([scenario]))[0], 1, 90)))
     return {"predicted_min": duration, "features": selected, "mae": round(float(mae), 4), "digest": digest}

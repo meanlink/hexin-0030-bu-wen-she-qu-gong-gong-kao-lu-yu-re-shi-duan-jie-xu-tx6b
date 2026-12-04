@@ -1,5 +1,5 @@
 from core.errors import DomainError
-from domain import calendar, registry
+from domain import calendar, registry, samples
 from domain.contracts import CycleIn, ReadingIn
 
 
@@ -25,19 +25,22 @@ def reading(conn, reading_id):
 
 def add_cycle(conn, code, body: CycleIn):
     registry.oven(conn, code)
-    return conn.execute(
+    row = conn.execute(
         "INSERT INTO calibration_cycles(oven_code,run_code,observed_day,ambient_c,residual_c,target_c,"
         "load_trays,waiting_min,preheat_min) "
         "VALUES (%(oven_code)s,%(run_code)s,%(observed_day)s,%(ambient_c)s,%(residual_c)s,%(target_c)s,"
         "%(load_trays)s,%(waiting_min)s,%(preheat_min)s) RETURNING *",
         {**body.model_dump(), "oven_code": code},
     ).fetchone()
+    # 迟到补录的券也按实测日进入选样；本炉未签交班单据此重新选样，
+    # 仅当入样券或实测值变化时才入队重算（函数内导入避免循环依赖）。
+    from domain import recompute
+
+    recompute.resample_oven_handoffs(conn, code)
+    return row
 
 
 def model_history(conn, code, before):
-    return conn.execute(
-        "SELECT * FROM (SELECT run_code,observed_day,ambient_c,residual_c,target_c,load_trays,waiting_min,preheat_min "
-        "FROM calibration_cycles WHERE oven_code=%s AND observed_day < %s "
-        "ORDER BY observed_day DESC,id DESC LIMIT 300) recent ORDER BY observed_day,run_code",
-        (code, before),
-    ).fetchall()
+    # 选样口径统一收敛到 domain.samples：交班日前本炉最近 300 条有效券，
+    # 迟到补录按实测日归位，已撤销券不入样。
+    return samples.select_history(conn, code, before)
